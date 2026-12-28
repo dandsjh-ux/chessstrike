@@ -33,7 +33,7 @@ export class World {
     this.clear();
     this.map = level.map.map(r => r.split('')); this.w = this.map[0].length; this.h = this.map.length; this.theme = level.theme; this.T = THEMES[level.theme]; this.level = level;
     const r = this.r = rng(level.seed || 1);
-    this.props = new Map(); this.boxes = new Map(); this.mats = [];
+    this.props = new Map(); this.boxes = new Map(); this.mats = []; this.tall = [];
     this.mat = this.own(modelMaterial({ dirt: 0.75 })); this.leafMat = this.own(modelMaterial({ dirt: 0.7, sway: 0.018 }));
     this.lights(); this.ground(r); this.water(); this.scenery(r); this.weather(r);
     if (level.zone?.length) this.zone(level.zone);
@@ -156,7 +156,8 @@ export class World {
     const th = this.theme, L = P.LOOK[th], W = this.w, H = this.h, put = (b, f, x, z, ry, s = 1) => { const m = b.mark; f(); b.move(m, new THREE.Matrix4().compose(new THREE.Vector3(x, this.heightAt(x, z) - 0.06, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(s, s, s))); };
     const heli = this.level.goal === 'reach' ? [W + 3.4, this.pos(...this.level.zone[0]).z] : null, n = Math.round({ desert: 60, dusk: 60, jungle: 130, urban: 46, arctic: 90, fortress: 40 }[th] * this.q.scenery);
     if (th === 'urban') { // streets of houses
-      for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = -4; i <= 4; i++) { const h = () => 2.4 + r() * 2.6 + k * 2.2, a = i * 5.2 + (r() - 0.5), off = 4.4 + k * 7.5; put(still, () => P.building(still, r, 3.6 + r(), 3.8 + r(), h(), L), a, s * (H + off + 1.6), 0); if (Math.abs(i) < 4) put(still, () => P.building(still, r, 3.6 + r(), 3.8 + r(), h(), L), s * (W + off + 1.6), a, 0); }
+      const house = (...q) => { const m = still.mark, b = new THREE.Box3(); put(...q); for (const { geo } of still.parts.slice(m)) { geo.computeBoundingBox(); b.union(geo.boundingBox); } this.tall.push(b); }; // the camera stays above these
+      for (const s of [-1, 1]) for (let k = 0; k < 2; k++) for (let i = -4; i <= 4; i++) { const h = () => 2.4 + r() * 2.6 + k * 2.2, a = i * 5.2 + (r() - 0.5), off = 4.4 + k * 7.5; house(still, () => P.building(still, r, 3.6 + r(), 3.8 + r(), h(), L), a, s * (H + off + 1.6), 0); if (Math.abs(i) < 4) house(still, () => P.building(still, r, 3.6 + r(), 3.8 + r(), h(), L), s * (W + off + 1.6), a, 0); }
       for (let i = 0; i < 9; i++) { const s = r() < 0.5 ? -1 : 1, v = (r() - 0.5) * 2; r() < 0.5 ? put(still, () => P.wreck(still, r), s * (W + 1.5), v * H, 0, 1.2) : put(still, () => P.wreck(still, r), v * W, s * (H + 1.5), 0, 1.2); }
       return;
     }

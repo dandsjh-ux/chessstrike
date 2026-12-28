@@ -42,8 +42,10 @@ function tick(dt) {
   battle.update(!modal.hidden && document.body.classList.contains('fighting') ? 0 : dt); if (battle.moving() || ++beat % 8 === 0) renderer.shadowMap.needsUpdate = true; post.focus = battle.active ? 0.35 * (battle.focusY ?? 0.5) + 0.65 * 0.52 : 0.5; post.v.uniforms.hurt.value += ((battle.active && S.tension ? 0.35 : 0) - post.v.uniforms.hurt.value) * Math.min(1, dt * 3); post.render(Math.min(0.06, dt));
 }
 function loop(now) {
-  requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; if (document.hidden) return; tick(Math.min(0.25, dt));
+  requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; if (document.hidden) return;
+  // a new size empties the canvas, so change it before drawing. After drawing, the player would see an empty grey frame
   if (dt < 0.2) { slow += dt; if (++frames >= 90) { const a = slow / frames; frames = slow = 0; if (a > 0.034) { if (post.ao?.enabled) post.ao.enabled = false; else if (scale > 0.6) { scale = Math.max(0.6, scale - 0.15); resize(); } } } }
+  tick(Math.min(0.25, dt));
 }
 
 // ---------------------------------------------------------------- screens

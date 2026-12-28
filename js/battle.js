@@ -147,7 +147,7 @@ export class Battle {
     if (e.key === 'breach') { await this.face(f, b); S.play('lift'); await this.fx.lob(a.clone().setY(a.y + 1.4), b.clone().setY(b.y + 0.4), 1.8, 0.55); }
     if (e.key === 'airstrike') await this.jetRun(b);
   }
-  async jetRun(b) { const d = new V3(-Math.sin(this.cam.yaw + 0.5), 0, -Math.cos(this.cam.yaw + 0.5)); S.play('jet'); S.play('radio'); this.fx.flyby(b, d); await this.wait(0.5); S.play('whistle'); const s = b.clone().addScaledVector(d, -7).setY(9.5); this.fx.bomb(s.clone().add(new V3(0.5, 0, 0.3)), b.clone().add(new V3(0.8, 0.2, 0.6)), 0.62).then(() => {}); await this.fx.bomb(s, b.clone().setY(b.y + 0.2), 0.55); }
+  async jetRun(b) { const d = new V3(-Math.sin(this.cam.yaw + 0.5), 0, -Math.cos(this.cam.yaw + 0.5)); S.play('jet'); S.play('radio'); this.fx.flyby(b, d, this.camera.position); await this.wait(0.5); S.play('whistle'); const s = b.clone().addScaledVector(d, -7).setY(9.5); this.fx.bomb(s.clone().add(new V3(0.5, 0, 0.3)), b.clone().add(new V3(0.8, 0.2, 0.6)), 0.62).then(() => {}); await this.fx.bomb(s, b.clone().setY(b.y + 0.2), 0.55); }
   async power(e, f, p) {
     this.hud.toast(POWERS[e.kind].name); if (e.kind === 'mortar') { S.play('whistle'); await this.fx.bomb(p.clone().add(new V3(2, 16, 2)), p.clone().setY(p.y + 0.2), 0.85); }
     if (e.kind === 'flash') { S.play('flashbang'); this.fx.flash(p.clone().setY(p.y + 1.6), 400, 0xffffff, 0.5); this.fx.puff(p, 10, [0.9, 0.9, 0.95], 1.2); await this.wait(0.4); }
@@ -226,6 +226,14 @@ export class Battle {
     el.addEventListener('wheel', e => { if (!this.active) return; e.preventDefault(); this.cam.tdist *= Math.exp(Math.sign(e.deltaY) * Math.min(120, Math.abs(e.deltaY)) * 0.0011); }, { passive: false });
     addEventListener('keydown', e => { if (!this.active || e.target.matches?.('input,select') || e.ctrlKey || e.metaKey) return; const c = this.cam, k = e.key.toLowerCase(), pn = (x, y) => { c.tx += Math.cos(c.yaw) * x + Math.sin(c.yaw) * y; c.tz += -Math.sin(c.yaw) * x + Math.cos(c.yaw) * y; }; const m = { q: () => (c.tyaw -= Math.PI / 4), e: () => (c.tyaw += Math.PI / 4), w: () => pn(0, -1.5), s: () => pn(0, 1.5), a: () => pn(-1.5, 0), d: () => pn(1.5, 0), arrowup: () => pn(0, -1.5), arrowdown: () => pn(0, 1.5), arrowleft: () => pn(-1.5, 0), arrowright: () => pn(1.5, 0), tab: () => this.next(e.shiftKey ? -1 : 1), f: () => this.useAbility(), x: () => { this.danger = !this.danger; this.showTiles(true); this.hud.refresh(); }, z: () => this.undo(), escape: () => { if (this.mode || this.sel) this.deselect(); else this.hud.pause(); }, enter: () => { if (document.activeElement?.tagName !== 'BUTTON') this.hud.end(); } }[k]; if (m) { e.preventDefault(); m(); } });
   }
+  over() { // the lowest camera angle that sees over the houses around the map, or stays in front of them
+    const c = this.cam, dx = Math.sin(c.yaw), dz = Math.cos(c.yaw); let need = 0;
+    for (const b of this.world.tall || []) {
+      let near = 0, far = c.dist; for (const [p, d, lo, hi] of [[c.x, dx, b.min.x - 1.2, b.max.x + 1.2], [c.z, dz, b.min.z - 1.2, b.max.z + 1.2]]) { if (Math.abs(d) < 1e-6) { if (p < lo || p > hi) far = -1; continue; } const m = (lo - p) / d, n = (hi - p) / d; near = Math.max(near, Math.min(m, n)); far = Math.min(far, Math.max(m, n)); }
+      if (near < far) need = Math.max(need, Math.min(Math.atan2(b.max.y + 0.3, near), Math.acos(near / c.dist)));
+    }
+    return Math.min(1.35, need);
+  }
   haze(d) { const f = this.scene.fog; if (!f) return; if (f !== this.fogOf) { this.fogOf = f; this.fogAt = [f.near, f.far]; } const k = Math.max(0, d - 42); f.near = this.fogAt[0] + k; f.far = this.fogAt[1] + k; } // narrow screens look from further away
   view(dt) { // in the menus, the battlefield moves to the part of the screen that has no panel
     const e = this.pad || [0, 0], g = this.active && innerWidth > 1000 ? [e[0] + 85, e[1] - 14] : e, v = (this.off ||= [0, 0]), k = 1 - Math.exp(-dt * 6); v[0] += (g[0] - v[0]) * k; v[1] += (g[1] - v[1]) * k; if (Math.abs(v[0]) + Math.abs(v[1]) < 0.5) { if (this.camera.view?.enabled) this.camera.clearViewOffset(); } else this.camera.setViewOffset(innerWidth, innerHeight, -v[0], -v[1], innerWidth, innerHeight);
@@ -240,7 +248,8 @@ export class Battle {
     this.world.update(dt); this.fx.update(dt);
     const c = this.cam, k = 1 - Math.exp(-Math.min(0.06, real) * 5.5); if (this.orbit) c.tyaw += real * 0.05; const lim = this.world.map ? [this.world.w, this.world.h] : [10, 10]; c.tx = Math.max(-lim[0], Math.min(lim[0], c.tx)); c.tz = Math.max(-lim[1], Math.min(lim[1], c.tz)); c.tpitch = Math.max(0.42, Math.min(1.35, c.tpitch)); c.tdist = Math.max(11, Math.min((this.fit0 || 40) * 1.4, c.tdist));
     for (const v of ['x', 'z', 'yaw', 'pitch', 'dist']) c[v] += (c['t' + v] - c[v]) * k;
-    const s = this.fx.shakeAmt ** 2 * 0.55, j = () => (Math.random() - 0.5) * s; this.camera.position.set(c.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist + j(), Math.sin(c.pitch) * c.dist + j(), c.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist + j()); this.camera.lookAt(c.x + j(), 0.5, c.z + j()); this.view(real); this.haze(c.dist); this.camera.updateMatrixWorld();
+    const need = this.over(); this.lift = (this.lift || 0) + (need - (this.lift || 0)) * (1 - Math.exp(-Math.min(0.06, real) * (need > this.lift ? 12 : 3))); const pitch = Math.max(c.pitch, this.lift);
+    const s = this.fx.shakeAmt ** 2 * 0.55, j = () => (Math.random() - 0.5) * s; this.camera.position.set(c.x + Math.sin(c.yaw) * Math.cos(pitch) * c.dist + j(), Math.sin(pitch) * c.dist + j(), c.z + Math.cos(c.yaw) * Math.cos(pitch) * c.dist + j()); this.camera.lookAt(c.x + j(), 0.5, c.z + j()); this.view(real); this.haze(c.dist); this.camera.updateMatrixWorld();
     if (!this.st) return; const now = this.world.time, show = this.active; const f0 = this.sel && this.figs.get(this.sel); this.focusY = f0 ? 1 - this.project(f0.root.position).y / innerHeight : 0.5;
     for (const f of this.figs.values()) { if (f.type !== 't') f.up.scale.y = 1 + Math.sin(now * 1.8 + f.phase) * 0.006; if (f.bubble) f.bubble.material.uniforms.t.value = now; if (!show) continue; const p = this.project(f.root.position.clone().setY(f.root.position.y + (f.type === 't' ? 4.1 : f.height + 0.35))); f.tag.style.transform = `translate(-50%,-100%) translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`; }
   }
